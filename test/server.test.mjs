@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { safeResolve, renderMarkdown, search, highlight, foldersWithMarkdown, listDir } from '../server.mjs';
+import { safeResolve, renderMarkdown, search, highlight, foldersWithMarkdown, listDir, start } from '../server.mjs';
 
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mdr-')));
 fs.mkdirSync(path.join(root, 'docs'));
@@ -103,4 +103,17 @@ test('listDir sorts folders, puts markdown first, and skips build dirs and escap
   const { dirs, files } = await listDir(r, '', r);
   assert.deepEqual(dirs.map(d => d.name), ['Docs', 'src']);
   assert.deepEqual(files.map(f => f.name), ['A.md', 'b.md', 'z.ts']);
+});
+
+test('file pages put the path and file meta in the title bar, not the page body', async t => {
+  const { server, url } = await start({ root, port: 0 });
+  t.after(() => server.close());
+  const html = await (await fetch(`${url}/view/docs/a.md`)).text();
+  const bar = html.match(/<div class="bar-path">([\s\S]*?)<\/div><a class="find"/)?.[1] ?? '';
+  assert.match(bar, /<span class="cr-dir"><a href="\/browse\/">[^<]+<\/a><i>\/<\/i><a href="\/browse\/docs">docs<\/a><i>\/<\/i><\/span><span class="cr-cur">a\.md<\/span>/);
+  assert.match(bar, /<span class="bar-meta">[\d.]+ KB · [^<]+<a href="\/view\/docs\/a\.md\?src=1">source<\/a><\/span>/);
+  assert.doesNotMatch(html.slice(html.indexOf('<main>')), /class="crumbs"|class="meta"/);
+  const src = await (await fetch(`${url}/view/docs/a.md?src=1`)).text();
+  assert.match(src, /<a href="\/view\/docs\/a\.md">rendered<\/a>/);
+  assert.doesNotMatch(src, /class="read-btn"/);
 });

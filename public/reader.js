@@ -13,7 +13,7 @@
   const HINT_KEY = 'mdr-read-hint';
   const WPM = 230;
   const docPath = decodeURIComponent(location.pathname.replace(/^\/view\//, ''));
-  const docTitle = document.querySelector('.crumbs span')?.textContent || document.title;
+  const docTitle = document.querySelector('.cr-cur')?.textContent || document.title;
 
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };

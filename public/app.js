@@ -164,6 +164,101 @@ if (location.pathname.startsWith('/view/') && !location.search) {
   });
 })();
 
+// ---------- open-file tabs: a click opens a preview tab, double-click pins it ----------
+(() => {
+  const top = document.querySelector('.top');
+  if (!top) return;
+  const KEY = 'mdr-tabs';
+  const NAV_KEY = 'mdr-tab-nav';
+  const DBL_MS = 500;
+  const enc = p => p.split('/').map(encodeURIComponent).join('/');
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const base = p => p.slice(p.lastIndexOf('/') + 1);
+  const dir = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+  const pathOf = a => decodeURIComponent(new URL(a.href).pathname.slice(6));
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(tabs)); } catch {} };
+
+  const m = location.pathname.match(/^\/view\/(.+)$/);
+  const current = m && document.querySelector('.bar-meta') ? decodeURIComponent(m[1]) : null;
+  let tabs = load();
+
+  function open(p, pinned) {
+    tabs = load();
+    const t = tabs.find(t => t.p === p);
+    if (t) { if (pinned && !t.pinned) { t.pinned = true; save(); } return; }
+    const i = tabs.findIndex(t => !t.pinned);
+    if (i >= 0) tabs[i] = { p, pinned }; else tabs.push({ p, pinned });
+    save();
+  }
+  if (current) open(current, false);
+
+  const strip = document.createElement('nav');
+  strip.className = 'tabs';
+  strip.setAttribute('aria-label', 'Open files');
+  top.appendChild(strip);
+
+  function render() {
+    const counts = {};
+    tabs.forEach(t => { counts[base(t.p)] = (counts[base(t.p)] || 0) + 1; });
+    strip.innerHTML = tabs.map(t => {
+      const name = base(t.p);
+      const cur = t.p === current;
+      const hint = counts[name] > 1 && dir(t.p) ? `<small>${esc(base(dir(t.p)))}</small>` : '';
+      return `<div class="tab${t.pinned ? '' : ' preview'}${cur ? ' cur' : ''}" data-p="${esc(t.p)}"><a href="/view/${enc(t.p)}" title="${esc(t.p)}${t.pinned ? '' : ' (preview, double-click to keep open)'}"${cur ? ' aria-current="page"' : ''}>${esc(name)}${hint}</a><button type="button" class="tab-x" title="Close" aria-label="Close ${esc(name)}">×</button></div>`;
+    }).join('');
+    document.documentElement.style.setProperty('--top-h', `${top.offsetHeight}px`);
+    const el = strip.querySelector('.cur');
+    if (el) {
+      const s = strip.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      if (r.left < s.left) strip.scrollLeft += r.left - s.left;
+      else if (r.right > s.right) strip.scrollLeft += r.right - s.right;
+    }
+  }
+  render();
+
+  function pin(p) { open(p, true); render(); }
+  function close(p) {
+    tabs = load();
+    const i = tabs.findIndex(t => t.p === p);
+    if (i < 0) return;
+    tabs.splice(i, 1);
+    save();
+    if (p !== current) return render();
+    const next = tabs[i] || tabs[i - 1];
+    location.href = next ? `/view/${enc(next.p)}` : `/browse/${enc(dir(p))}`;
+  }
+
+  strip.addEventListener('click', e => {
+    const x = e.target.closest('.tab-x');
+    if (x) close(x.parentElement.dataset.p);
+  });
+  strip.addEventListener('auxclick', e => {
+    const tab = e.target.closest('.tab');
+    if (tab && e.button === 1) { e.preventDefault(); close(tab.dataset.p); }
+  });
+
+  // Every click loads a new page, so the second click of a double-click usually lands on the
+  // freshly loaded page, on the same link, which now points at the current file.
+  document.addEventListener('click', e => {
+    const a = e.target.closest('.tabs a[href^="/view/"], .tree a[href^="/view/"]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const p = pathOf(a);
+    if (p !== current) { sessionStorage.setItem(NAV_KEY, JSON.stringify({ p, t: Date.now() })); return; }
+    e.preventDefault();
+    let last = null;
+    try { last = JSON.parse(sessionStorage.getItem(NAV_KEY)); } catch {}
+    if (last?.p === p && Date.now() - last.t < DBL_MS) pin(p);
+  });
+  document.addEventListener('dblclick', e => {
+    const a = e.target.closest('.tabs a[href^="/view/"], .tree a[href^="/view/"]');
+    if (a) pin(pathOf(a));
+  });
+
+  addEventListener('storage', e => { if (e.key === KEY) { tabs = load(); render(); } });
+})();
+
 // ---------- sidebar file tree ----------
 (() => {
   const side = document.getElementById('side');

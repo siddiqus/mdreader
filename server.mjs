@@ -222,18 +222,20 @@ export function renderMarkdown(src, fileRel) {
 function crumbs(rel) {
   const parts = rel ? rel.split('/') : [];
   let acc = '';
-  const links = [`<a href="/browse/">${esc(path.basename(ROOT))}</a>`];
-  parts.forEach((part, i) => {
+  const root = esc(path.basename(ROOT));
+  if (!parts.length) return `<nav class="crumbs"><span class="cr-cur">${root}</span></nav>`;
+  const dirs = [`<a href="/browse/">${root}</a>`];
+  parts.slice(0, -1).forEach(part => {
     acc = acc ? `${acc}/${part}` : part;
-    links.push(i === parts.length - 1 ? `<span>${esc(part)}</span>` : `<a href="/browse/${encPath(acc)}">${esc(part)}</a>`);
+    dirs.push(`<a href="/browse/${encPath(acc)}">${esc(part)}</a>`);
   });
-  return `<nav class="crumbs">${links.join('<i>/</i>')}</nav>`;
+  return `<nav class="crumbs"><span class="cr-dir">${dirs.map(d => `${d}<i>/</i>`).join('')}</span><span class="cr-cur">${esc(parts.at(-1))}</span></nav>`;
 }
 
 const reqCtx = new AsyncLocalStorage();
 const FS_NAMES = { s: 'Small', m: 'Medium', l: 'Large' };
 
-function page({ title, body, readable = false }) {
+function page({ title, body, head = '', readable = false }) {
   const { sideClosed, fs = 'm' } = reqCtx.getStore() || {};
   return `<!doctype html><html lang="en" class="fs-${fs}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -245,7 +247,7 @@ function page({ title, body, readable = false }) {
 <body class="${sideClosed ? 'side-closed' : 'side-open'}"><header class="top"><div class="bar">
 <div class="bar-side"><button type="button" class="side-toggle" aria-label="Toggle file tree" aria-controls="side">☰</button>
 <a class="home" href="/browse/" aria-label="Home">⌂</a></div>
-<div class="bar-main"><a class="find" href="/search" role="button" aria-keyshortcuts="Meta+K Control+K"><span class="find-ic" aria-hidden="true">⌕</span><span class="find-tx">Search files…</span><kbd class="find-kbd">⌘K</kbd></a>${readable ? '<button type="button" class="read-btn" aria-label="Reading mode" title="Reading mode (R)" aria-keyshortcuts="R"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5Zm0 0V19.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span class="read-tx">Read</span></button>' : ''}</div>
+<div class="bar-main"><div class="bar-path">${head}</div><a class="find" href="/search" role="button" title="Search files" aria-label="Search files" aria-keyshortcuts="Meta+K Control+K"><span class="find-ic" aria-hidden="true">⌕</span><kbd class="find-kbd">⌘K</kbd></a>${readable ? '<button type="button" class="read-btn" aria-label="Reading mode" title="Reading mode (R)" aria-keyshortcuts="R"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5Zm0 0V19.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span class="read-tx">Read</span></button>' : ''}</div>
 </div></header>
 <div class="layout"><aside class="side" id="side" aria-label="File tree">
 <div class="side-tools"><span class="side-title">${esc(path.basename(ROOT))}</span>
@@ -309,23 +311,24 @@ async function browsePage(rel, abs) {
   }
   return page({
     title: rel || path.basename(ROOT),
-    body: `${crumbs(rel)}<ul class="list">${rows.join('') || '<li class="empty">Empty folder</li>'}</ul>${readmeHtml}`,
+    head: crumbs(rel),
+    body: `<ul class="list">${rows.join('') || '<li class="empty">Empty folder</li>'}</ul>${readmeHtml}`,
   });
 }
 
-async function viewPage(rel, abs) {
+async function viewPage(rel, abs, asSource) {
   const st = await fsp.stat(abs);
-  const head = `${crumbs(rel)}<div class="meta">${(st.size / 1024).toFixed(1)} KB · modified ${ago(st.mtimeMs)}${isMd(rel) ? ` · <a href="/view/${encPath(rel)}?src=1">source</a>` : ''}</div>`;
+  const head = `${crumbs(rel)}<span class="bar-meta">${(st.size / 1024).toFixed(1)} KB · ${ago(st.mtimeMs)}${isMd(rel) ? ` · <a href="/view/${encPath(rel)}${asSource ? '">rendered' : '?src=1">source'}</a>` : ''}</span>`;
   if (st.size > MAX_TEXT_BYTES) {
-    return page({ title: rel, body: `${head}<p class="note">Too large to display. <a href="/raw/${encPath(rel)}">Open raw</a></p>` });
+    return page({ title: rel, head, body: `<p class="note">Too large to display. <a href="/raw/${encPath(rel)}">Open raw</a></p>` });
   }
   const buf = await fsp.readFile(abs);
   const ext = path.extname(rel).toLowerCase();
   if (MIME[ext]?.startsWith('image/')) {
-    return page({ title: rel, body: `${head}<p><img class="preview" src="/raw/${encPath(rel)}" alt="${esc(path.basename(rel))}"></p>` });
+    return page({ title: rel, head, body: `<p><img class="preview" src="/raw/${encPath(rel)}" alt="${esc(path.basename(rel))}"></p>` });
   }
   if (buf.subarray(0, 8000).includes(0)) {
-    return page({ title: rel, body: `${head}<p class="note">Binary file. <a href="/raw/${encPath(rel)}">Open raw</a></p>` });
+    return page({ title: rel, head, body: `<p class="note">Binary file. <a href="/raw/${encPath(rel)}">Open raw</a></p>` });
   }
   return { rel, head, text: buf.toString('utf8') };
 }
@@ -415,7 +418,7 @@ async function dispatch(req, res) {
       const form = `<form class="search-page" action="/search" method="get" role="search">
 <input type="search" name="q" value="${esc(q)}" placeholder="Search file names…" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>
 <label class="mdonly"><input type="checkbox" name="md" value="1"${mdOnly ? ' checked' : ''}>.md only</label><input type="hidden" name="md" value="0"></form>`;
-      return send(res, 200, page({ title: q ? `Search: ${q}` : 'Search', body: `${form}${q.trim() ? `<div class="meta">Index: ${index.length} files, ${indexedAt ? ago(indexedAt) : '…'} ago · <a href="/reindex">refresh</a></div>${searchResults(q, mdOnly)}` : ''}` }));
+      return send(res, 200, page({ title: q ? `Search: ${q}` : 'Search', head: '<nav class="crumbs"><span class="cr-cur">Search</span></nav>', body: `${form}${q.trim() ? `<div class="meta">Index: ${index.length} files, ${indexedAt ? ago(indexedAt) : '…'} ago · <a href="/reindex">refresh</a></div>${searchResults(q, mdOnly)}` : ''}` }));
     }
     if (route === '/tree') {
       const listings = {};
@@ -449,13 +452,13 @@ async function dispatch(req, res) {
       res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'", 'X-Content-Type-Options': 'nosniff', 'Content-Length': st.size });
       return fs.createReadStream(abs).pipe(res);
     }
-    const v = await viewPage(rel, abs);
+    const asSource = Boolean(isMd(rel) && url.searchParams.get('src'));
+    const v = await viewPage(rel, abs, asSource);
     if (typeof v === 'string') return send(res, 200, v);
-    const asSource = !isMd(rel) || url.searchParams.get('src');
-    const body = asSource
-      ? `${v.head}<pre class="src">${highlight(v.text, isMd(rel) ? 'markdown' : (path.extname(rel).slice(1) || path.basename(rel)).toLowerCase())}</pre>`
-      : `${v.head}<article class="md">${renderMarkdown(v.text, rel)}</article>`;
-    return send(res, 200, page({ title: path.basename(rel), body, readable: !asSource }));
+    const body = asSource || !isMd(rel)
+      ? `<pre class="src">${highlight(v.text, isMd(rel) ? 'markdown' : (path.extname(rel).slice(1) || path.basename(rel)).toLowerCase())}</pre>`
+      : `<article class="md">${renderMarkdown(v.text, rel)}</article>`;
+    return send(res, 200, page({ title: path.basename(rel), head: v.head, body, readable: !asSource && isMd(rel) }));
   } catch (err) {
     if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return notFound(res);
     console.error(req.url, err);
