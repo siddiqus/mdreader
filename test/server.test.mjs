@@ -109,7 +109,7 @@ test('file pages put the path and file meta in the title bar, not the page body'
   const { server, url } = await start({ root, port: 0 });
   t.after(() => server.close());
   const html = await (await fetch(`${url}/view/docs/a.md`)).text();
-  const bar = html.match(/<div class="bar-path">([\s\S]*?)<\/div><a class="find"/)?.[1] ?? '';
+  const bar = html.match(/<div class="bar-path">([\s\S]*?)<\/div><\/header>/)?.[1] ?? '';
   assert.match(bar, /<span class="cr-dir"><a href="\/browse\/">[^<]+<\/a><i>\/<\/i><a href="\/browse\/docs">docs<\/a><i>\/<\/i><\/span><span class="cr-cur">a\.md<\/span>/);
   assert.match(bar, /<span class="bar-meta">[\d.]+ KB · [^<]+<a href="\/view\/docs\/a\.md\?src=1">source<\/a><\/span>/);
   assert.doesNotMatch(html.slice(html.indexOf('<main>')), /class="crumbs"|class="meta"/);

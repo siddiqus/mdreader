@@ -167,7 +167,8 @@ if (location.pathname.startsWith('/view/') && !location.search) {
 // ---------- open-file tabs: a click opens a preview tab, double-click pins it ----------
 (() => {
   const top = document.querySelector('.top');
-  if (!top) return;
+  const strip = top?.querySelector('.tabs');
+  if (!strip) return;
   const KEY = 'mdr-tabs';
   const NAV_KEY = 'mdr-tab-nav';
   const DBL_MS = 500;
@@ -193,11 +194,6 @@ if (location.pathname.startsWith('/view/') && !location.search) {
   }
   if (current) open(current, false);
 
-  const strip = document.createElement('nav');
-  strip.className = 'tabs';
-  strip.setAttribute('aria-label', 'Open files');
-  top.appendChild(strip);
-
   function render() {
     const counts = {};
     tabs.forEach(t => { counts[base(t.p)] = (counts[base(t.p)] || 0) + 1; });
@@ -205,7 +201,7 @@ if (location.pathname.startsWith('/view/') && !location.search) {
       const name = base(t.p);
       const cur = t.p === current;
       const hint = counts[name] > 1 && dir(t.p) ? `<small>${esc(base(dir(t.p)))}</small>` : '';
-      return `<div class="tab${t.pinned ? '' : ' preview'}${cur ? ' cur' : ''}" data-p="${esc(t.p)}"><a href="/view/${enc(t.p)}" title="${esc(t.p)}${t.pinned ? '' : ' (preview, double-click to keep open)'}"${cur ? ' aria-current="page"' : ''}>${esc(name)}${hint}</a><button type="button" class="tab-x" title="Close" aria-label="Close ${esc(name)}">×</button></div>`;
+      return `<div class="tab${t.pinned ? '' : ' pv'}${cur ? ' cur' : ''}" data-p="${esc(t.p)}"><a href="/view/${enc(t.p)}" title="${esc(t.p)}${t.pinned ? '' : ' (preview, double-click to keep open)'}"${cur ? ' aria-current="page"' : ''}>${esc(name)}${hint}</a><button type="button" class="tab-x" title="Close" aria-label="Close ${esc(name)}">×</button></div>`;
     }).join('');
     document.documentElement.style.setProperty('--top-h', `${top.offsetHeight}px`);
     const el = strip.querySelector('.cur');
@@ -437,16 +433,17 @@ if (location.pathname.startsWith('/view/') && !location.search) {
     document.cookie = `mdr-side=${v ? 1 : 0}; path=/; max-age=31536000; samesite=lax`;
   };
   const setDrawer = v => { body.classList.toggle('drawer-open', v); if (v) reveal('center'); };
-  document.querySelector('.side-toggle').addEventListener('click', () => {
+  const toggleSide = () => {
     if (wide.matches) setDocked(!body.classList.contains('side-open'));
     else setDrawer(!body.classList.contains('drawer-open'));
-  });
+  };
+  document.querySelectorAll('.side-toggle').forEach(b => b.addEventListener('click', toggleSide));
   document.querySelector('.side-scrim').addEventListener('click', () => setDrawer(false));
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && body.classList.contains('drawer-open')) setDrawer(false);
     // ⌘B / Ctrl+B toggles the tree, like an editor sidebar
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b' && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) {
-      e.preventDefault(); document.querySelector('.side-toggle').click();
+      e.preventDefault(); toggleSide();
     }
   });
 })();
